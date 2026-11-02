@@ -4,10 +4,12 @@ Point clouds applied to **medical imaging** with a focus on **Knowledge Distilla
 Assigned subject: **Robustness to sub-sampling (classification)**.
 
 > **Status: complete.** Data pipeline, teacher/student baselines (1 and 5 seeds), six
-> distillation variants with an augmentation-only control, a robust teacher, paired
-> statistics, and an honest verdict: **H1 is refuted** — the robustness comes from training on
-> sub-sampled clouds, not from the teacher. [`explain.md`](explain.md) is the plain-language
-> walkthrough; the notebook is the narrated (French) version.
+> distillation variants with an augmentation-only control, a robust teacher, a cross-modal
+> (3D CNN → PointNet) teacher, paired statistics. **Verdict:** with a PointNet teacher, H1 is
+> refuted — the robustness comes from training on sub-sampled clouds, not from the teacher.
+> With a voxel teacher that genuinely knows more, robust KD **does** beat the control by
+> +0.02–0.04 AUC at every density (5/5 seeds). [`explain.md`](explain.md) is the
+> plain-language walkthrough; the notebook is the narrated (French) version.
 
 ## Research question & hypothesis
 
@@ -104,7 +106,8 @@ Seed std is ≈ 0.01–0.03 everywhere (full tables with CIs in `results_*.json`
   itself no better than the 54k `aug` student (0/5 seeds at 64 pts), so it has nothing to
   transfer; leaning on it harder (α = 0.3) makes the student *worse* at 16 pts (p = .02).
 - **Why:** KD can only transfer what the teacher knows *beyond* the student. On 1158 nodules,
-  extra PointNet capacity buys nothing — the teacher overfits rather than learning more.
+  extra PointNet capacity buys nothing — the teacher overfits rather than learning more. The
+  cross-modal experiment below tests this explanation directly.
 - **The first-half "surprise" was noise.** With 1 seed the student beat the teacher at
   1024 pts (0.810 vs 0.791); over 5 seeds they are equal (0.770 ± 0.028 vs 0.765 ± 0.008).
 - **Side findings.** Sub-sampling regularises (`aug` is better even at 1024 pts). And the
@@ -112,9 +115,56 @@ Seed std is ≈ 0.01–0.03 everywhere (full tables with CIs in `results_*.json`
   predict "benign" for everyone at ≤ 64 pts (balanced accuracy 0.50) while sub-sampling-trained
   ones under-call at 1024 pts — a deployed model needs a per-density calibrated threshold.
 
+## Cross-modal KD: a teacher that knows more (`run_crossmodal.py`)
+
+If KD failed because the teacher knew nothing extra, a teacher that *does* should change the
+outcome. The 28³ voxel grid keeps what the clouds lose (absolute nodule size — erased by the
+unit-ball scaling — and the full intensity field), so we train a small **3D CNN** on it
+(`src/cnn3d.py`, 3 conv blocks, ~0.2M params, flip/rot90 augmentation) and distil it into the
+**same** 54k PointNet student. The teacher sees the volume, the student only points.
+T = 2, α = 0.5 picked on validation; 5 seeds; `aug` retrained in the same run as the control.
+
+**Teacher (voxels): test AUC 0.929 ± 0.012** — far above any point-cloud model (≈ 0.79).
+
+| # points | aug (control) | kd_cm (dense input) | **kd_robust_cm** | kd_robust_cm_feat |
+|---:|:-:|:-:|:-:|:-:|
+| 1024 | 0.779 | 0.802 | 0.818 | **0.830** |
+| 256 | 0.782 | 0.782 | 0.823 | **0.832** |
+| 128 | 0.765 | 0.744 | 0.805 | **0.811** |
+| 64 | 0.733 | 0.685 | 0.775 | **0.784** |
+| 32 | 0.725 | 0.661 | **0.752** | 0.750 |
+| 16 | 0.638 | 0.587 | **0.660** | 0.656 |
+
+| paired AUC diff vs aug | 1024 | 128 | 64 | 32 | 16 |
+|---|:-:|:-:|:-:|:-:|:-:|
+| **kd_robust_cm** | +0.039 (5/5) | +0.041 (5/5) | +0.042 (5/5) | +0.026 (5/5) | +0.023 (5/5, p=.02) |
+| kd_robust_cm_feat | +0.051 (5/5) | +0.046 (5/5) | +0.051 (5/5) | +0.025 (5/5) | +0.019 (5/5) |
+| kd_cm | +0.023 (4/5) | −0.021 (0/5) | −0.048 (1/5) | −0.064 (0/5) | −0.051 (0/5) |
+
+(t-test p ≤ .01 for both robust rows except where stated; kd_cm: p = .09 at 1024, .13 at 128,
+≤ .02 below. Feature KD over logit KD: +0.012 at 1024 pts, p = .07, n.s. below.)
+
+<p align="center">
+  <img src="robustness_curves_crossmodal.png" alt="Cross-modal KD robustness curves" width="80%">
+</p>
+
+- **The explanation holds.** With a teacher that knows more, robust KD beats the teacher-free
+  control at **every** density, on every seed. H1 is confirmed in a refined form: *KD improves
+  sub-sampling robustness when the teacher carries information the student lacks, and the
+  student is trained on sub-sampled inputs.*
+- **Both ingredients are needed.** Distilling the same teacher on dense clouds (`kd_cm`) helps
+  at 1024 pts but makes the student *more* fragile below 128 pts — it learns to rely on dense
+  evidence. Sub-sampling gives the robustness; the teacher gives the accuracy on top.
+- **The gap narrows with sparsity** (+0.04 → +0.02 at ≤ 32 pts): with 16 points there is
+  little left from which to reproduce the teacher's judgement.
+- **Caveat.** `aug` here scores 0.779 at 1024 pts vs 0.791 in `run_kd.py` (same code, GPU
+  non-determinism / library versions; within one seed-std). All comparisons above are paired
+  within the same run.
+
 **Limits.** Coordinates are scaled to the unit ball, which erases nodule **size** (a strong
-malignancy cue) and likely caps every model near AUC 0.8; 310 test nodules × 5 seeds cannot
-resolve effects below ~0.01 AUC; only random (not structured) point removal is tested.
+malignancy cue) and likely caps every point-cloud model near AUC 0.8 — the voxel teacher's
+lead is partly this; 310 test nodules × 5 seeds cannot resolve effects below ~0.01 AUC; only
+random (not structured) point removal is tested.
 
 ## Reproduce
 
@@ -125,12 +175,13 @@ python run_half.py              # first half: 1 seed, teacher + student, results
 python run_seeds.py             # baselines on 5 seeds         -> results_seeds.json
 python run_kd.py                # (T, α) sweep + 5 variants × 5 seeds -> results_kd.json
 python run_robust_teacher.py    # robust teacher + distilled students -> results_robust_teacher.json
+python run_crossmodal.py        # 3D CNN teacher + cross-modal students -> results_crossmodal.json
 ```
 
 Each script also writes its `robustness_curves*.png`. Per-seed checkpoints
 (`models/*_s{0..4}.pt`) are regenerated, not versioned.
 
 **Files.** `src/data.py` (volumes → clouds + sub-sampling), `src/models.py` (scalable
-PointNet), `src/engine.py` (train/eval, robustness curves, bootstrap CI), `src/kd.py` (all KD
-variants + the `aug` control), `notebooks/01_pointclouds_robustness.ipynb` (narrated, FR),
+PointNet), `src/cnn3d.py` (voxel teacher), `src/engine.py` (train/eval, robustness curves,
+bootstrap CI), `src/kd.py` (all KD variants + the `aug` control, incl. cross-modal), `notebooks/01_pointclouds_robustness.ipynb` (narrated, FR),
 `presentation/` (deck + assets).
