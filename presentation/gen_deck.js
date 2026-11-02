@@ -149,6 +149,9 @@ const R={teacher:[0.765,0.762,0.748,0.720,0.668,0.671,0.605], teacher_aug:[0.783
   scratch:[0.763,0.758,0.746,0.714,0.660,0.654,0.585], aug:[0.791,0.796,0.798,0.779,0.743,0.726,0.648],
   kd:[0.779,0.779,0.765,0.739,0.673,0.666,0.582], kd_robust:[0.793,0.795,0.795,0.778,0.740,0.726,0.643],
   kd_robust_rt:[0.794,0.794,0.793,0.775,0.739,0.731,0.652]};
+// run_crossmodal.py (aug retrained in the same run as the control)
+const CM={teacher_cnn3d:Array(7).fill(0.929), aug:[0.779,0.780,0.782,0.765,0.733,0.725,0.638],
+  kd_cm:[0.802,0.793,0.782,0.744,0.685,0.661,0.587], kd_robust_cm:[0.818,0.822,0.823,0.805,0.775,0.752,0.660]};
 
 // ============== S7 Baselines (5 seeds) ==============
 s = p.addSlide(); s.background={color:WHITE}; title(s,"Baselines sur 5 seeds — ce qui change");
@@ -218,41 +221,55 @@ insightCard("À retenir",["Le teacher entraîné avec sous-échantillonnage rest
   "Plus de poids au teacher (α = 0.3) dégrade le student (−0.022 à 16 pts, p = 0.02)."]);
 s.addNotes("Hypothèse testée: le teacher dense n'avait pas de robustesse à transmettre. On l'a donc rendu robuste. Résultat: il reste moins bon que le petit modèle augmenté — 1158 nodules ne suffisent pas à exploiter 0.8M paramètres. La KD ne peut transférer que ce que le teacher sait de plus.");
 
-// ============== S12 Critical analysis ==============
+// ============== S12 Cross-modal KD ==============
+s = p.addSlide(); s.background={color:WHITE}; title(s,"KD cross-modale : un teacher qui en sait plus");
+s.addChart(p.ChartType.line,[
+  {name:"Teacher CNN 3D (voxels)",labels:cats,values:CM.teacher_cnn3d},
+  {name:"Aug (témoin)",labels:cats,values:CM.aug},
+  {name:"KD cross-modale, entrées denses",labels:cats,values:CM.kd_cm},
+  {name:"KD robuste cross-modale",labels:cats,values:CM.kd_robust_cm}],
+  {...chartOpts(0.55,0.95),chartColors:[NAVY,CORAL,"8FB8C4",CYAN]});
+insightCard("À retenir",["Le CNN 3D voit le volume (taille, intensités) : AUC 0.929 ± 0.012, contre ≈ 0.79 pour les nuages.",
+  "KD robuste cross-modale − aug : +0.04 AUC de 1024 à 64 pts, +0.02 à 16–32 pts, 5/5 seeds, p ≤ 0.02.",
+  "Même teacher sur entrées denses : +0.02 à 1024 pts mais −0.05 à 64 pts → il faut les deux ingrédients."]);
+s.addNotes("Test direct de l'explication: si la KD échouait parce que le teacher n'en savait pas plus, un teacher qui en sait plus doit la faire marcher. Le CNN 3D sur voxels voit la taille du nodule et tout le volume. Le student ne voit toujours que des points. Résultat: la KD robuste bat le témoin aug à toutes les densités, sur toutes les seeds. Distiller sur des nuages denses rend au contraire le student plus fragile.");
+
+// ============== S13 Critical analysis ==============
 s = p.addSlide(); s.background={color:WHITE}; title(s,"Analyse critique");
-const find=[["H1 est réfutée","Aucune variante de KD (logits, features, teacher dense ou robuste, deux α) ne bat le simple sous-échantillonnage à l'entraînement.",CORAL],
-  ["Pourquoi : le teacher n'en sait jamais plus","Petit dataset (1158 nodules) → la capacité du teacher sur-apprend ; il n'a rien à transférer au-delà de ce que le student apprend seul.",TEAL],
+const find=[["H1 réfutée avec un teacher PointNet, confirmée avec un teacher voxel","Aucune KD depuis un PointNet (logits, features, teacher dense ou robuste) ne bat le témoin aug ; depuis le CNN 3D, +0.02 → +0.04 AUC à toutes les densités.",CORAL],
+  ["Pourquoi : la KD ne transfère que ce que le teacher sait de plus","1158 nodules → un PointNet plus large sur-apprend sans rien savoir de plus. Le CNN 3D a accès à une information que le nuage n'a pas.",TEAL],
   ["Le seuil dépend de la densité","L'AUC survit, mais la balanced accuracy tombe à 0.5 en basse densité (tout « bénin ») pour les modèles denses, et inversement → calibrer le seuil par N.",NAVY]];
 find.forEach((f,i)=>{ const y=1.65+i*1.62; card(s,0.6,y,12.1,1.45,i==1?TINT2:TINT);
   s.addText((i+1),{x:0.95,y:y+0.28,w:0.9,h:0.9,align:"center",valign:"middle",fontFace:HF,fontSize:30,bold:true,color:f[2],isTextBox:true,margin:0});
   s.addText(f[0],{x:2.0,y:y+0.17,w:10.4,h:0.5,fontFace:HF,fontSize:18,bold:true,color:INK,isTextBox:true,margin:0});
   s.addText(f[1],{x:2.0,y:y+0.65,w:10.5,h:0.72,fontFace:BF,fontSize:14,color:"33474F",isTextBox:true,margin:0,lineSpacingMultiple:1.03});});
-s.addNotes("Résultat négatif propre et défendable. Bonus: le sous-échantillonnage régularise aussi à pleine densité (+0.03 AUC). Et un problème pratique mis en évidence: le seuil de décision n'est valable que pour une densité.");
+s.addNotes("Le résultat négatif avec les teachers PointNet est propre, et l'expérience cross-modale en donne l'explication. Bonus: le sous-échantillonnage régularise aussi à pleine densité (+0.03 AUC). Et un problème pratique mis en évidence: le seuil de décision n'est valable que pour une densité.");
 
-// ============== S13 Limits & perspectives ==============
+// ============== S14 Limits & perspectives ==============
 s = p.addSlide(); s.background={color:WHITE}; title(s,"Limites & perspectives");
 const lp=[["Taille du nodule effacée","la normalisation à la boule unité supprime la taille (indice clé de malignité) → AUC plafonnée ~0.8"],
   ["Puissance statistique","310 nodules test, 5 seeds : un effet KD de ±0.01 resterait indétectable"],
-  ["Un teacher vraiment supérieur","CNN 3D sur voxels distillé vers le student nuage de points (KD cross-modale)"],
+  ["Part de la taille dans le gain","réintroduire la taille dans les nuages, puis remesurer ce qu'apporte encore la KD cross-modale"],
   ["Seuil & sous-échantillonnage","seuil calibré par densité ; sous-échantillonnage structuré (trous locaux, coupes)"]];
 lp.forEach((k,i)=>{ const x=0.6+(i%2)*6.2, y=1.7+Math.floor(i/2)*2.35; card(s,x,y,5.9,2.05,i<2?TINT2:TINT);
   numCircle(s,x+0.3,y+0.3,0.62,i+1,i<2?CORAL:TEAL);
   s.addText(k[0],{x:x+1.1,y:y+0.32,w:4.6,h:0.6,valign:"middle",fontFace:HF,fontSize:16.5,bold:true,color:NAVY,isTextBox:true,margin:0});
   s.addText(k[1],{x:x+0.35,y:y+1.05,w:5.2,h:0.9,fontFace:BF,fontSize:13.5,color:INK,isTextBox:true,margin:0,lineSpacingMultiple:1.05});});
-s.addNotes("Limites en corail, pistes en teal. La piste la plus prometteuse: une KD cross-modale depuis un modèle voxel qui a accès à de l'information que le nuage de points n'a pas.");
+s.addNotes("Limites en corail, pistes en teal. L'avance du teacher voxel vient en partie de la taille du nodule, effacée côté nuages: la prochaine étape est de la réintroduire et de mesurer ce que la KD apporte encore.");
 
-// ============== S14 Conclusion ==============
+// ============== S15 Conclusion ==============
 s = p.addSlide(); s.background={color:DARK};
 dotMotif(s,0.3,4.3,3.0,22,TEAL,0.22);
 s.addText("Conclusion",{x:0.7,y:0.9,w:11,h:0.9,fontFace:HF,fontSize:34,bold:true,color:WHITE,isTextBox:true,margin:0});
 const concl=["Le sous-échantillonnage dégrade nettement la classification (AUC ~0.77 → ~0.59 pour les modèles denses).",
   "Entraîner sur des nuages parcimonieux le corrige : +0.03 → +0.08 AUC, à toutes les densités.",
-  "La distillation n'ajoute rien au-delà de cette augmentation : H1 réfutée, avec le bon témoin.",
+  "Depuis un teacher PointNet, la distillation n'ajoute rien au-delà de cette augmentation : H1 réfutée, avec le bon témoin.",
+  "Depuis un teacher CNN 3D sur voxels, la KD robuste ajoute +0.02 → +0.04 AUC à toutes les densités : H1 confirmée sous forme raffinée.",
   "Leçon : une KD n'aide que si le teacher sait quelque chose que le student ne peut pas apprendre seul."];
 s.addText(concl.map(t=>({text:t,options:{bullet:{code:"2022",indent:20},breakLine:true,paraSpaceAfter:13,color:"E6F2F3"}})),
   {x:0.75,y:2.1,w:11.7,h:3.8,fontFace:BF,fontSize:17,isTextBox:true,margin:0,lineSpacingMultiple:1.06});
-s.addText("Code reproductible : src/ · prepare_data.py · run_seeds.py · run_kd.py · run_robust_teacher.py · notebook",
+s.addText("Code reproductible : src/ · prepare_data.py · run_seeds.py · run_kd.py · run_robust_teacher.py · run_crossmodal.py · notebook",
   {x:0.75,y:6.55,w:12,h:0.5,fontFace:BF,fontSize:13,color:"9FC2C8",isTextBox:true,margin:0});
-s.addNotes("Résumé: résultat négatif mais rigoureux. La méthodologie (5 seeds, tests appariés, témoin aug) est ce qui permet de l'affirmer.");
+s.addNotes("Résumé: un résultat négatif rigoureux, puis son explication testée et confirmée. La méthodologie (5 seeds, tests appariés, témoin aug) est ce qui permet d'affirmer les deux.");
 
 p.writeFile({fileName:"KD_pointcloud_presentation.pptx"}).then(f=>console.log("wrote",f));
