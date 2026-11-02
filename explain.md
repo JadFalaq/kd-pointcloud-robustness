@@ -43,9 +43,10 @@ Why it's a good question: it's **specific** (robustness, not just accuracy), **f
 (we can plot a curve and check), and **practically motivated** (sparse medical scans are real).
 
 > ✅ **The project is complete.** Sections 4–9 cover the first half (data, models, baselines);
-> sections 10–14 cover the second half (statistics over 5 seeds, the distillation itself, and
-> the final verdict). **Spoiler: H1 is refuted** — and section 12 explains why that is a good,
-> defensible result.
+> sections 10–15 cover the second half (statistics over 5 seeds, the distillation itself, the
+> verdict, and a final experiment). **Spoiler:** with a point-cloud teacher, **H1 is refuted**
+> (section 12 explains why). Section 13 then tests that explanation with a teacher that really
+> knows more — and there, distillation **does** make the student more robust.
 
 ---
 
@@ -293,31 +294,86 @@ overfits — it never knows more than the small student trained the right way.
 
 ---
 
-## 13. Limits and what we would do next
+## 13. Testing the explanation — a teacher that really knows more
 
-- **We erased nodule size.** Scaling every cloud to the unit ball removes the nodule's size —
-  one of the strongest malignancy cues for radiologists. Likely why every model caps near
-  AUC 0.8. Fix: normalise with a fixed constant, or add the radius as a feature.
-- **Small test set.** 310 nodules and 5 seeds: a real but tiny KD effect (±0.01) would be
-  invisible.
-- **A teacher that truly knows more.** The promising version of this project: a 3D CNN on the
-  full voxel grid (more information than any point cloud) distilled into the point-cloud
-  student — *cross-modal* KD.
-- **Structured thinning** (holes, missing slices) instead of only random point removal.
+Section 12 gave a reason for the failure: *the teacher never knew more than the student.* A
+good explanation should make a prediction, so we tested it: give the student a teacher that
+**does** know more, and KD should start working.
+
+**Where to find such a teacher?** Go back to the original CT volume. The point cloud is a lossy
+copy of it: only 1024 sampled voxels, and the unit-ball scaling throws away the nodule's real
+size. A **3D CNN** (a convolutional network that slides 3D filters over the 28×28×28 grid —
+`src/cnn3d.py`, ~0.2 M parameters) sees all of that. It reaches **test AUC 0.929 ± 0.012**
+over 5 seeds, against ≈ 0.79 for every point-cloud model. That is a teacher with real extra
+knowledge.
+
+**Cross-modal distillation.** The teacher looks at the **volume**, the student at the
+**point cloud** of the same nodule, and the student is asked to match the teacher's soft
+probabilities. At test time the student still only gets points — the volume is used only
+during training. Same 5 seeds, same rules, `aug` retrained in the same run as the control
+(`run_crossmodal.py`, ~15 min on an RTX 5060 laptop GPU).
+
+Test ROC-AUC, mean over 5 seeds:
+
+| # points | aug (control) | kd_cm (dense) | **kd_robust_cm** | kd_robust_cm_feat |
+|---:|:-:|:-:|:-:|:-:|
+| 1024 | 0.779 | 0.802 | 0.818 | 0.830 |
+| 128 | 0.765 | 0.744 | 0.805 | 0.811 |
+| 64 | 0.733 | 0.685 | 0.775 | 0.784 |
+| 16 | 0.638 | 0.587 | 0.660 | 0.656 |
+
+**① This time the teacher helps.** `kd_robust_cm − aug` = **+0.04 AUC** from 1024 down to 64
+points and +0.02 at 16–32 points, on **5 seeds out of 5** (p ≤ 0.02 everywhere). Same student,
+same inputs, same augmentation — the only difference is the teacher. The prediction of
+section 12 holds.
+
+**② You need both ingredients.** Distilling the same strong teacher on *dense* clouds
+(`kd_cm`) helps at 1024 points (+0.02) but makes the student **more fragile** when points are
+removed (−0.05 at 64 points). The student learns to copy the teacher using the full cloud, and
+that habit breaks when the cloud is thin. Thinning gives the robustness; the teacher gives
+accuracy on top of it.
+
+**③ The gain shrinks with sparsity.** With 16 points there is not much left from which to
+rebuild the teacher's judgement, so the benefit drops to +0.02.
+
+**→ Final verdict.** H1 as first stated (distilling a teacher trained on the same dense clouds)
+is **refuted**. A refined H1 is **supported**: *knowledge distillation makes a point-cloud
+student more robust to sub-sampling when the teacher carries information the student cannot
+get by itself, and the student is trained on thinned inputs.*
+
+(Honest footnote: `aug` scores 0.779 here vs 0.791 in section 12 with the same code — GPU
+non-determinism and library versions, within one seed-std. All comparisons above are paired
+inside the same run, so this does not affect them.)
 
 ---
 
-## 14. Done
+## 14. Limits and what we would do next
+
+- **We erased nodule size.** Scaling every cloud to the unit ball removes the nodule's size —
+  one of the strongest malignancy cues for radiologists. Likely why every point-cloud model
+  caps near AUC 0.8, and part of why the voxel teacher is so much better. Fix: normalise with
+  a fixed constant, or add the radius as a feature, then check how much cross-modal KD still
+  adds.
+- **Small test set.** 310 nodules and 5 seeds: a real but tiny KD effect (±0.01) would be
+  invisible.
+- **Structured thinning** (holes, missing slices) instead of only random point removal.
+- **One threshold for all densities** is wrong (section 12); per-density calibration is
+  needed before any real use.
+
+---
+
+## 15. Done
 
 - ✅ Data pipeline, now fully reproducible (`prepare_data.py` rebuilds the clouds bit-for-bit).
 - ✅ Teacher / student baselines, single seed (first half) and 5 seeds (second half).
 - ✅ Six training variants incl. the `aug` control and a robust teacher.
+- ✅ Cross-modal KD from a 3D CNN teacher, which tests (and supports) the explanation.
 - ✅ Statistics: mean ± std, bootstrap CIs, paired tests.
-- ✅ Honest conclusion: H1 refuted, with the reason and the limits.
+- ✅ Honest conclusion: original H1 refuted, refined H1 supported, with the reasons and limits.
 
 ---
 
-## 15. Where everything lives
+## 16. Where everything lives
 
 ```
 kd_pointcloud_subsampling/
@@ -327,6 +383,7 @@ kd_pointcloud_subsampling/
 ├── src/
 │   ├── data.py      # volumes → point clouds + sub-sampling Dataset
 │   ├── models.py    # scalable PointNet (teacher / student)
+│   ├── cnn3d.py     # 3D CNN voxel teacher (cross-modal)
 │   ├── engine.py    # train / evaluate / robustness curves / bootstrap CI
 │   └── kd.py        # all KD variants + the aug control
 ├── prepare_data.py                # rebuilds processed_clouds.npz
@@ -334,6 +391,7 @@ kd_pointcloud_subsampling/
 ├── run_seeds.py                   # baselines on 5 seeds
 ├── run_kd.py                      # (T, α) sweep + 5 student variants × 5 seeds
 ├── run_robust_teacher.py          # robust teacher + distilled students
+├── run_crossmodal.py              # 3D CNN teacher + cross-modal students
 ├── notebooks/01_pointclouds_robustness.ipynb   # narrated, reproducible (FR)
 ├── models/teacher.pt, student_scratch.pt  (+ per-seed *_s{0..4}.pt, not versioned)
 ├── results*.json, robustness_curves*.png
@@ -344,7 +402,8 @@ kd_pointcloud_subsampling/
 
 **To reproduce the numbers:** create the venv (`uv venv .venv && uv pip install --python
 .venv/bin/python -r requirements.txt`), then run `run_seeds.py` → `run_kd.py` →
-`run_robust_teacher.py` (~35 min in total on a GTX 1650). The dataset is already downloaded;
+`run_robust_teacher.py` (~35 min in total on a GTX 1650) → `run_crossmodal.py` (~15 min on an
+RTX 5060). The dataset is already downloaded;
 nothing else needs the network.
 
 *(Written in English to match the README; happy to give a French version for the report.)*
