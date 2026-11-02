@@ -10,6 +10,9 @@ One training loop covers every variant of the study:
   kd_robust      frozen   random sub-sample    a*CE + (1-a)*T^2*KL    teacher always sees DENSE cloud
   + feat_w > 0   frozen   (as above)           + feat_w * ||P(g_s) - g_t||^2 on L2-normalised features
 
+Cross-modal KD: if the train dataset yields (cloud, volume, label), the teacher (a 3D CNN,
+src/cnn3d.py) is fed the voxel volume instead of the dense cloud.
+
 `aug` is the control for `kd_robust`: both see the same sub-sampled inputs, so any gap
 between them is attributable to the teacher's soft targets, not to the augmentation.
 """
@@ -77,14 +80,15 @@ def train_kd(student, train_ds, val_ds, teacher=None, mode="kd_robust", epochs=4
         student.train()
         if proj is not None:
             proj.train()
-        for x, y in tl:
-            x, y = x.to(DEVICE), y.to(DEVICE)
+        for batch in tl:
+            x, y = batch[0].to(DEVICE), batch[-1].to(DEVICE)
+            t_in = batch[1].to(DEVICE) if len(batch) == 3 else x   # voxel teacher: its own input
             xs = subsample_batch(x, n_min=n_min, gen=gen) if subsample else x
             z_s, g_s = student(xs)
             ce = F.cross_entropy(z_s, y, weight=cw)
             if use_teacher:
                 with torch.no_grad():
-                    z_t, g_t = teacher(x)    # teacher always sees the dense cloud
+                    z_t, g_t = teacher(t_in)  # dense cloud, or the voxel volume (cross-modal)
                 loss = alpha * ce + (1 - alpha) * kd_loss(z_s, z_t, T)
                 if proj is not None:
                     loss = loss + feat_w * F.mse_loss(F.normalize(proj(g_s), dim=1),

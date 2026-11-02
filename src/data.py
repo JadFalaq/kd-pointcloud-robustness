@@ -48,10 +48,13 @@ def build_clouds(npz_path, split, n_full=N_FULL, seed=0):
 
 
 class NoduleCloudDataset(Dataset):
-    """Serves clouds, optionally sub-sampled to `n_points`, with light train augmentation."""
-    def __init__(self, clouds, labels, n_points=N_FULL, train=False, seed=0):
+    """Serves clouds, optionally sub-sampled to `n_points`, with light train augmentation.
+    If `volumes` (float tensor (M,1,28,28,28)) is given, items are (cloud, volume, label) so a
+    voxel teacher can see the volume the cloud was sampled from."""
+    def __init__(self, clouds, labels, n_points=N_FULL, train=False, seed=0, volumes=None):
         self.clouds = clouds
         self.labels = labels
+        self.volumes = volumes
         self.n_points = n_points
         self.train = train
         self.rng = np.random.default_rng(seed)
@@ -70,4 +73,6 @@ class NoduleCloudDataset(Dataset):
         pts = c[sel].copy()
         if self.train:
             pts[:, :3] += self.rng.normal(0, 0.01, pts[:, :3].shape).astype(np.float32)  # jitter
+        if self.volumes is not None:
+            return torch.from_numpy(pts), self.volumes[i], int(self.labels[i])
         return torch.from_numpy(pts), int(self.labels[i])
