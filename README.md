@@ -279,5 +279,5 @@ Each script also writes its `robustness_curves*.png`. Per-seed checkpoints
 
 **Files.** `src/data.py` (volumes → clouds + sub-sampling), `src/models.py` (scalable
 PointNet), `src/cnn3d.py` (voxel teacher), `src/engine.py` (train/eval, robustness curves,
-bootstrap CI), `src/kd.py` (all KD variants + the `aug` control, incl. cross-modal), `run_checks.py` / `run_improve.py` (verification and improved recipe), `notebooks/01_pointclouds_robustness.ipynb` (narrated, FR),
+bootstrap CI), `src/kd.py` (all KD variants + the `aug` control, incl. cross-modal), `run_checks.py` / `run_improve.py` (verification and improved recipe), `notebooks/` (FR: 00 data and clouds, 01 the full narrated study, 02 KD explained, 03 statistics, 04 best model; see `notebooks/README.md`),
 `presentation/` (deck + assets).

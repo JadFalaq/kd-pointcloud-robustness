@@ -463,7 +463,7 @@ kd_pointcloud_subsampling/
 ├── run_crossmodal.py              # 3D CNN teacher + cross-modal students
 ├── run_checks.py                  # replication, patient bootstrap, fixed coords, thresholds
 ├── run_improve.py                 # validation search for a better student recipe
-├── notebooks/01_pointclouds_robustness.ipynb   # narrated, reproducible (FR)
+├── notebooks/                     # FR: 00 data, 01 full study, 02 KD, 03 statistics, 04 best model
 ├── models/teacher.pt, student_scratch.pt  (+ per-seed *_s{0..4}.pt, not versioned)
 ├── results*.json, robustness_curves*.png
 ├── presentation/                  # deck + assets + PROMPT.md (see that folder)
