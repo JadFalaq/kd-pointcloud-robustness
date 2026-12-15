@@ -36,7 +36,8 @@ same student trained from scratch (cross-entropy only).
 1158/165/310 train/val/test. Chosen because it is **medical & public**, **lightweight**
 (laptop-GPU budget), **naturally convertible to point clouds** (intensity-weighted voxel
 sampling → `(x,y,z,intensity)` points), and **ideal for sub-sampling** experiments (build a
-dense 1024-point cloud, then drop points at test). Class imbalance ~21–25 % positive → we
+dense 1024-point cloud, then drop points at test). The file is in `data/` (official MedMNIST release, CC BY 4.0; download link, checksum and
+citations in [`data/README.md`](data/README.md)). Class imbalance ~21–25 % positive → we
 report **ROC-AUC** and **balanced accuracy** (raw accuracy is misleading) and use
 inverse-frequency class weights.
 
