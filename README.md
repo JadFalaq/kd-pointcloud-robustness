@@ -275,7 +275,8 @@ python run_improve.py           # validation search for a better student recipe 
 ```
 
 Each script also writes its `robustness_curves*.png`. Per-seed checkpoints
-(`models/*_s{0..4}.pt`) are regenerated, not versioned.
+(`models/*_s{0..4}.pt`) are regenerated; only those of `run_improve.py`, used by notebooks 02 and 04,
+are versioned.
 
 **Files.** `src/data.py` (volumes → clouds + sub-sampling), `src/models.py` (scalable
 PointNet), `src/cnn3d.py` (voxel teacher), `src/engine.py` (train/eval, robustness curves,

@@ -12,7 +12,7 @@ Tous en français, exécutés, à lancer depuis ce dossier avec le kernel du `.v
 
 Les notebooks 00, 02, 03 et 04 ne ré-entraînent rien. Ils lisent les `results_*.json` et les
 checkpoints `models/teacher_cnn3d_s*.pt` et `models/*_improve_s*.pt`, produits par
-`run_improve.py`, qui ne sont pas versionnés (taille). Pour les régénérer :
+`run_improve.py` et versionnés dans le dépôt (8.7 Mo). Pour les régénérer :
 `python run_improve.py`, environ 1 h sur une GTX 1650.
 
 Ordre de lecture conseillé : 00 → 01 → 02 → 03 → 04.
