@@ -44,8 +44,10 @@ test, dans `run_checks.py`, avant cette recherche. La validation le retrouve ind
 **« Et la correction pour comparaisons multiples ? »**
 Nous n'en avons pas appliqué. Les gros effets sont gagnés sur 5/5 seeds, et leurs IC sur les
 patients sont loin de 0 : normalisation fixe, p ≤ 0.008 ; augmentation, p ≤ 0.02. Ils
-résisteraient très probablement à une correction. Les petits effets de la KD (p ≈ 0.02–0.05),
-non : nous les présentons comme appuyés, pas établis.
+résistent à une correction de Holm (notebook 03). Pour la KD, c'est mitigé : le gain de la
+recette améliorée à 16 points (p = 0.001) résiste, mais pas le gain à 1024 points ni la chute
+évitée (p = 0.02 → 0.09 après correction). Nous présentons donc l'effet de la KD sur la
+robustesse comme appuyé, pas établi.
 
 **« Pourquoi T = 2, α = 0.5 ? »**
 Ils ont été choisis sur la validation (grille de 9 points), avec l'ancienne normalisation. Les
